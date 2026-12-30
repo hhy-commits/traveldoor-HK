@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>隨意門巴士 · HK Smart Bus Finder</title>
+  <meta name="description" content="使用香港政府開放數據（KMB / LWB / ALS / OpenStreetMap），在任何地點即時搜尋最近最合理的巴士路線與實時到站時間。" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar / Mobile Drawer -->
+    <aside class="sidebar" id="sidebar">
+      <!-- Brand Header -->
+      <header class="brand-header">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="door-icon">🚪</span>
+        </div>
+        <div class="brand-text">
+          <h1>隨意門出行</h1>
+          <p>巴士 · 港鐵 · 小巴 · 智能問答路線</p>
+        </div>
+        <div class="data-status" id="dataStatus" title="香港開放數據載入狀態">
+          <span class="status-dot loading" id="statusDot"></span>
+          <span class="status-label" id="statusLabel">載入中</span>
+        </div>
+      </header>
+
+      <!-- Navigation Tabs -->
+      <nav class="mode-tabs three-cols" role="tablist">
+        <button class="tab-btn active" id="tabRoute" role="tab" aria-selected="true" data-mode="route">
+          <span>🧭</span> 搵路線
+        </button>
+        <button class="tab-btn" id="tabDirectory" role="tab" aria-selected="false" data-mode="directory">
+          <span>📖</span> 查全港
+        </button>
+        <button class="tab-btn" id="tabNearby" role="tab" aria-selected="false" data-mode="nearby">
+          <span>📍</span> 附近站
+        </button>
+      </nav>
+
+      <!-- ROUTE PLANNER PANEL -->
+      <section class="panel-body" id="routePanel">
+        <!-- Search Box Card -->
+        <div class="search-card">
+          <div class="search-inputs">
+            <div class="input-row">
+              <span class="pin-indicator origin-pin" aria-hidden="true"></span>
+              <div class="autocomplete-wrap">
+                <input
+                  type="text"
+                  id="originInput"
+                  placeholder="起點（輸入地點、地址或按定位）"
+                  autocomplete="off"
+                  aria-label="起點位置"
+                />
+                <button class="icon-btn" id="locateOriginBtn" title="使用我的目前位置" aria-label="使用目前位置">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>
+                </button>
+                <div class="suggestions-dropdown hidden" id="originSuggestions"></div>
+              </div>
+            </div>
+
+            <div class="input-divider">
+              <div class="dashed-connector"></div>
+              <button class="swap-btn" id="swapBtn" title="對調起點與終點" aria-label="對調起點與終點">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+              </button>
+            </div>
+
+            <div class="input-row">
+              <span class="pin-indicator dest-pin" aria-hidden="true"></span>
+              <div class="autocomplete-wrap">
+                <input
+                  type="text"
+                  id="destInput"
+                  placeholder="目的地（例如：尖沙咀、沙田、機場…）"
+                  autocomplete="off"
+                  aria-label="目的地"
+                />
+                <button class="icon-btn clear-btn hidden" id="clearDestBtn" title="清除目的地" aria-label="清除目的地">×</button>
+                <div class="suggestions-dropdown hidden" id="destSuggestions"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="search-actions">
+            <button class="map-pick-btn" id="pickOriginMapBtn" title="在地圖上點選起點">
+              <span>A</span> 地圖揀起點
+            </button>
+            <button class="map-pick-btn" id="pickDestMapBtn" title="在地圖上點選目的地">
+              <span>B</span> 地圖揀終點
+            </button>
+            <button class="primary-search-btn" id="findRoutesBtn">
+              搜尋交通
+            </button>
+          </div>
+
+          <!-- Smart Preferences Bar (Arrive By, Wheelchair, Less Walk, Avoid Uphill) -->
+          <div class="prefs-bar">
+            <button class="pref-toggle" id="wheelchairToggle" title="只優先低地台巴士及港鐵無障礙升降機路線">
+              ♿ 輪椅友善
+            </button>
+            <button class="pref-toggle" id="minWalkToggle" title="優先最少步行距離路線">
+              🚶 少步行
+            </button>
+            <button class="pref-toggle" id="avoidUphillToggle" title="考慮香港地型高低差，優先平路或少上斜嘅上落車站">
+              ⛰️ 減少上斜
+            </button>
+            <label class="arrive-time-pill" title="設定希望幾點鐘到達">
+              <span>⏰</span>
+              <input type="time" id="arriveByInput" aria-label="目標到達時間" />
+              <button class="clear-time-btn hidden" id="clearTimeBtn" type="button" title="清除到達時間">×</button>
+            </label>
+          </div>
+        </div>
+
+        <!-- Smart Q&A Advisor Box -->
+        <div class="ask-card">
+          <div class="ask-head-row">
+            <span class="ask-mode-badge" id="aiStatusBadge">🧠 本地智能助手</span>
+            <button class="ai-settings-btn" id="openAiSettingsBtn" type="button" title="接駁真實 Gemini AI API">
+              ⚙️ AI 設定
+            </button>
+          </div>
+          <div class="ask-row">
+            <span class="ask-icon" aria-hidden="true">💬</span>
+            <input
+              type="text"
+              id="askInput"
+              placeholder="自由提問：15:30前到、輪椅、帶行李點搭…"
+              autocomplete="off"
+              aria-label="智能交通提問"
+            />
+            <button class="ask-submit-btn" id="askBtn">問助手</button>
+          </div>
+          <div class="ask-chips">
+            <button class="ask-chip" data-ask="減少上斜路，邊個車站最平路易行？">⛰️ 少上斜</button>
+            <button class="ask-chip" data-ask="唔想行太遠，最近步行點去？">🚶 少行啲</button>
+            <button class="ask-chip" data-ask="方便輪椅上落，有冇無障礙選擇？">♿ 輪椅友善</button>
+            <button class="ask-chip" data-ask="要半個鐘後到達，搭邊種最穩陣？">⏰ 半個鐘後到</button>
+            <button class="ask-chip" data-ask="港鐵定巴士快啲？">⚡ 港鐵定巴士</button>
+          </div>
+        </div>
+
+        <!-- Advisor Answer Bubble -->
+        <div class="advisor-bubble hidden" id="advisorBubble"></div>
+
+        <!-- Quick HK Places -->
+        <div class="quick-places" id="quickPlaces">
+          <div class="quick-label">熱門地點 (一按填入目的地)：</div>
+          <div class="chips-row" id="quickChips"></div>
+        </div>
+
+        <!-- Sort / Filter Bar (shown when results exist) -->
+        <div class="filter-bar hidden" id="filterBar">
+          <button class="filter-pill active" data-sort="smart">✨ 最推薦</button>
+          <button class="filter-pill" data-sort="mtr">🚇 港鐵</button>
+          <button class="filter-pill" data-sort="bus">🚌 九巴</button>
+          <button class="filter-pill" data-sort="ctb">🟡 城巴</button>
+          <button class="filter-pill" data-sort="minibus">🚐 小巴</button>
+          <button class="filter-pill" data-sort="walk">🚶 行最少</button>
+          <button class="filter-pill" data-sort="time">⚡ 最快</button>
+          <button class="filter-pill" data-sort="direct">🎯 直達</button>
+        </div>
+
+        <!-- Loading / Progress Banner -->
+        <div class="progress-banner hidden" id="progressBanner">
+          <div class="spinner"></div>
+          <span id="progressText">正在分析附近車站與路線…</span>
+        </div>
+
+        <!-- Route Results List -->
+        <div class="results-container" id="resultsContainer">
+          <div class="empty-state" id="emptyState">
+            <div class="empty-illustration">🚌</div>
+            <h3>任何地方，一鍵比較巴士、港鐵、小巴</h3>
+            <p>輸入或在地圖點選<strong>起點</strong>同<strong>目的地</strong>，亦可直接向助手提問（例如到達時間、輪椅無障礙、唔想行太遠），即時比較最合適交通工具！</p>
+            <div class="sample-routes">
+              <button class="sample-btn" data-sample="mk-tst">旺角 → 尖沙咀天星碼頭</button>
+              <button class="sample-btn" data-sample="st-mkt">沙田 → 旺角朗豪坊</button>
+              <button class="sample-btn" data-sample="kt-cwb">觀塘 → 銅鑼灣崇光</button>
+              <button class="sample-btn" data-sample="mk-air">旺角 → 香港國際機場</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Route Detail View (How to go!) -->
+        <div class="detail-view hidden" id="detailView"></div>
+      </section>
+
+      <!-- FULL HK ROUTE DIRECTORY PANEL (KMB + CTB + GMB) -->
+      <section class="panel-body hidden" id="directoryPanel">
+        <div class="dir-search-box">
+          <input
+            type="text"
+            id="dirSearchInput"
+            placeholder="輸入任何路線號或地點（如：10、962X、40、A11）"
+            autocomplete="off"
+          />
+          <div class="dir-filter-pills">
+            <button class="filter-pill active" data-dir="all">全部</button>
+            <button class="filter-pill" data-dir="ctb">🟡 城巴 CTB</button>
+            <button class="filter-pill" data-dir="gmb">🚐 專線小巴 GMB</button>
+          </div>
+          <div class="dir-stats" id="dirStats">正在載入全港城巴及專線小巴目錄…</div>
+        </div>
+        <div class="directory-list" id="directoryList"></div>
+        <div class="directory-detail hidden" id="directoryDetail"></div>
+      </section>
+
+      <!-- NEARBY STOPS PANEL -->
+      <section class="panel-body hidden" id="nearbyPanel">
+        <div class="nearby-toolbar">
+          <button class="primary-search-btn full-width" id="nearbyLocateBtn">
+            📍 搜尋我目前位置附近車站
+          </button>
+          <p class="helper-text">亦可直接點擊地圖上任何位置查看該處 500 米內嘅巴士站及即時到站時間。</p>
+        </div>
+        <div class="nearby-list" id="nearbyList">
+          <div class="empty-state compact">
+            <div class="empty-illustration">🗺️</div>
+            <h3>探索附近巴士站</h3>
+            <p>按上方「搜尋我目前位置附近車站」或點擊地圖任何地方。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer Attribution -->
+      <footer class="sidebar-footer">
+        <span>資料來源：<a href="https://data.gov.hk" target="_blank" rel="noopener">data.gov.hk</a> · 九巴/龍運 · 城巴 · 港鐵 · 專線小巴 · ALS · OSM</span>
+      </footer>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="map-area">
+      <div id="map" aria-label="香港巴士路線互動地圖"></div>
+
+      <!-- Floating Map Pick Instruction Banner -->
+      <div class="map-pick-banner hidden" id="mapPickBanner">
+        <span id="mapPickBannerText">請在地圖上點選位置</span>
+        <button id="cancelMapPickBtn">取消</button>
+      </div>
+
+      <!-- Floating Map Controls -->
+      <div class="map-floating-controls">
+        <button class="map-fab" id="fabLocate" title="移到我的位置" aria-label="移到我的位置">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>
+        </button>
+        <button class="map-fab" id="fabFit" title="顯示整條路線" aria-label="顯示整條路線">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
+      </div>
+
+      <!-- Legend Pill -->
+      <div class="map-legend">
+        <span><i class="legend-dot origin"></i> 起點</span>
+        <span><i class="legend-dot dest"></i> 終點</span>
+        <span><i class="legend-line walk"></i> 步行</span>
+        <span><i class="legend-line bus"></i> 巴士</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- AI Settings Modal -->
+  <div class="modal-backdrop hidden" id="aiSettingsModal" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="aiModalTitle">⚙️ 接駁真實 Gemini AI 助手</h3>
+        <button class="modal-close" id="closeAiModalBtn" aria-label="關閉">×</button>
+      </div>
+      <p class="modal-desc">
+        輸入你嘅 <strong>Google Gemini API Key</strong>，就可以喺提問框同真實 AI LLM 做自由多輪對話（會自動參考即時巴士、港鐵、城巴、小巴班次同輪椅無障礙資料）。Key 只會安全儲存在你本地瀏覽器。
+      </p>
+      <label class="modal-label" for="geminiKeyInput">Gemini API Key</label>
+      <input type="password" id="geminiKeyInput" class="modal-input" placeholder="AIza..." autocomplete="off" />
+
+      <label class="modal-label" for="geminiModelSelect">模型選擇</label>
+      <select id="geminiModelSelect" class="modal-input">
+        <option value="gemini-3.8-flash">gemini-3.8-flash（最新推薦）</option>
+        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（更快更省額度）</option>
+      </select>
+
+      <div class="modal-status hidden" id="aiModalStatus"></div>
+
+      <div class="modal-actions">
+        <button class="modal-btn secondary" id="clearAiKeyBtn" type="button">清除 Key</button>
+        <button class="modal-btn secondary" id="testAiKeyBtn" type="button">測試連線</button>
+        <button class="modal-btn primary" id="saveAiKeyBtn" type="button">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./mtr-data.js"></script>
+  <script src="./citybus-gmb.js"></script>
+  <script src="./terrain.js"></script>
+  <script src="./ai-advisor.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
